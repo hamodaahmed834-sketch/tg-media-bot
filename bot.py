@@ -1,4 +1,3 @@
-
 import asyncio
 import hashlib
 import json
@@ -57,53 +56,6 @@ DATA_DIR = Path(os.getenv("TG_DATA_DIR", "."))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 HISTORY_FILE = str(DATA_DIR / os.getenv("TG_HISTORY_FILE", "converted_gifs_history.json"))
 RESUME_FILE = str(DATA_DIR / os.getenv("TG_RESUME_FILE", "resume_state.json"))
-
-# =====================================
-# قائمة القنوات الممنوعة (hard block)
-# =====================================
-BLOCK_MSG = "\U0001F6AB هذه القناة غير مدعومة في هذا البوت."
-BLOCKED_CHAT_IDS = {-1004228112774}
-BLOCKED_CHANNEL_KEYS = {
-    "mazag7alb",
-    "7albmazag",
-    "7albmazaj",
-    "7albmazg",
-    "7albmzaj",
-    "7albmzag",
-    "\u062d\u0644\u0628\u0645\u0632\u0627\u062c",
-    "\u062d\u0644\u0628\u0645\u0632\u062c",
-}
-
-
-def _norm_key(value) -> str:
-    if not value:
-        return ""
-    return "".join(ch for ch in str(value).lower() if ch.isalnum())
-
-
-def is_blocked_chat(chat) -> bool:
-    if chat is None:
-        return False
-    try:
-        if int(getattr(chat, "id", 0)) in BLOCKED_CHAT_IDS:
-            return True
-    except Exception:
-        pass
-    for attr in ("username", "title", "first_name"):
-        if _norm_key(getattr(chat, attr, None)) in BLOCKED_CHANNEL_KEYS:
-            return True
-    return False
-
-
-async def chat_allowed(chat_id: int) -> bool:
-    try:
-        chat = await user_app.get_chat(chat_id)
-    except Exception:
-        return True
-    if is_blocked_chat(chat):
-        print(f"[BLOCKED] refused channel {getattr(chat, 'title', None)!r} ({chat_id})", flush=True)
-        return False
-    return True
 
 user_app = Client(
     "user_session",
@@ -524,8 +476,6 @@ async def list_channels(client: Client, message: Message):
         async for dialog in user_app.get_dialogs(limit=35):
             chat = dialog.chat
             if chat.type in [enums.ChatType.CHANNEL, enums.ChatType.SUPERGROUP]:
-                if is_blocked_chat(chat):
-                    continue
                 title = chat.title[:25]
                 buttons.append([InlineKeyboardButton(f"📢 {title}", callback_data=f"info_{chat.id}")])
 
@@ -560,9 +510,6 @@ async def channel_info_callback(client: Client, callback: CallbackQuery):
 
     try:
         chat = await user_app.get_chat(chat_id)
-        if is_blocked_chat(chat):
-            await status_msg.edit_text(BLOCK_MSG)
-            return
         photos_count = await user_app.search_messages_count(chat_id, filter=enums.MessagesFilter.PHOTO)
         videos_count = await user_app.search_messages_count(chat_id, filter=enums.MessagesFilter.VIDEO)
         animations_count = await user_app.search_messages_count(chat_id, filter=enums.MessagesFilter.ANIMATION)
@@ -630,9 +577,6 @@ async def ask_limit_callback(client: Client, callback: CallbackQuery):
     parts = callback.data.split("_")
     chat_id = int(parts[-1])
     media_type = "_".join(parts[1:-1])
-    if not await chat_allowed(chat_id):
-        await callback.answer(BLOCK_MSG, show_alert=True)
-        return
 
     label_map = {
         "photo": "الصور",
@@ -677,9 +621,6 @@ async def pull_all_callback(client: Client, callback: CallbackQuery):
     parts = callback.data.split("_")
     chat_id = int(parts[-1])
     media_type = "_".join(parts[1:-1])
-    if not await chat_allowed(chat_id):
-        await callback.answer(BLOCK_MSG, show_alert=True)
-        return
 
     label_map = {
         "photo": "الصور",
@@ -725,9 +666,6 @@ async def process_user_input(client: Client, message: Message):
 
     state_data = USER_STATES.pop(user_id)
     chat_id = state_data["chat_id"]
-    if not await chat_allowed(chat_id):
-        await message.reply_text(BLOCK_MSG)
-        return
     media_type = state_data["media_type"]
     label = state_data["label"]
 
@@ -745,9 +683,6 @@ async def process_user_input(client: Client, message: Message):
 # =====================================
 async def start_photo_zip_extraction(client: Client, message: Message, chat_id: int, limit_val: int):
     user_id = message.from_user.id
-    if not await chat_allowed(chat_id):
-        await message.reply_text(BLOCK_MSG)
-        return
     if user_id in ACTIVE_EXTRACTIONS:
         await message.reply_text("⚠️ لديك عملية تعمل حالياً.")
         return
@@ -946,9 +881,6 @@ async def start_photo_zip_extraction(client: Client, message: Message, chat_id: 
 # تحويل GIF إلى حزم ملصقات WebM
 # =====================================
 async def create_sticker_pack(client: Client, status_msg: Message, user_id: int, chat_id: int, limit: int):
-    if not await chat_allowed(chat_id):
-        await status_msg.edit_text(BLOCK_MSG)
-        return
     if user_id in ACTIVE_EXTRACTIONS:
         await status_msg.reply_text("⚠️ لديك عملية تعمل حالياً.")
         return
@@ -1078,9 +1010,6 @@ async def create_sticker_pack(client: Client, status_msg: Message, user_id: int,
 # =====================================
 async def start_extraction(client: Client, message: Message, chat_id: int, media_type: str, label: str, limit_val: int):
     user_id = message.from_user.id
-    if not await chat_allowed(chat_id):
-        await message.reply_text(BLOCK_MSG)
-        return
     if user_id in ACTIVE_EXTRACTIONS:
         await message.reply_text("⚠️ لديك عملية سحب تعمل حالياً.")
         return
